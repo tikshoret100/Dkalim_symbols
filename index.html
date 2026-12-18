@@ -25,6 +25,12 @@ input,textarea{font:inherit;font-size:18px;padding:10px 12px;border:2px solid #b
 .seg button:first-child{border-radius:0 12px 12px 0}.seg button:last-child{border-radius:12px 0 0 12px}
 .seg button.on{background:#2f6f8f;color:#fff}
 .item{display:flex;align-items:center;gap:8px;background:#fff;border-radius:14px;padding:10px 14px;margin:8px 0}.item b{flex:1;font-size:18px}.item input[type=checkbox]{width:24px;height:24px;flex:none;padding:0}
+.pad{overflow-x:hidden}
+.item{flex-wrap:wrap}.item b{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+.acts{display:flex;gap:6px;width:100%}.acts .btn{flex:1 1 0;min-width:0;padding:8px 4px;font-size:15px}
+.fold{background:#e0e8ee;border-radius:14px;padding:6px 10px;margin:10px 0}
+.fold summary{display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 0;list-style:none}.fold summary::-webkit-details-marker{display:none}
+.fold summary b{flex:1;min-width:0;overflow-wrap:anywhere;font-size:18px}.fold summary input{width:24px;height:24px;flex:none;padding:0}.fold summary .btn{padding:6px 10px;font-size:14px;flex:none}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top));background:#fff;border-bottom:1px solid #cfd8e0}
 .bar .btn{padding:8px 12px;font-size:15px}
 .sw{display:flex;gap:8px;flex-wrap:wrap}.sw i{width:34px;height:34px;border-radius:50%;border:2px solid #7d8b97;cursor:pointer;display:block}.sw i.on{outline:3px solid #2f6f8f;outline-offset:2px}
@@ -142,17 +148,36 @@ const modal=on=>{$('#modal').hidden=!on};
 let confirmKey=null;
 function twoStep(btn,key,label,fn){btn.onclick=()=>{if(confirmKey===key){confirmKey=null;fn()}else{confirmKey=key;const o=btn.textContent;btn.textContent=label;setTimeout(()=>{if(confirmKey===key){confirmKey=null;btn.textContent=o}},3000)}}}
 
-let BS=[];
+let BS=[];const openF=new Set();
+function chips(box,input){const fs=[...new Set(BS.map(b=>b.folder).filter(Boolean))];
+  fs.forEach(f=>{const b=document.createElement('button');b.className='btn';b.textContent='📁 '+f;b.onclick=()=>input.value=f;box.appendChild(b)})}
+function folderModal(title,cur,fn,req){
+  $('#mc').innerHTML=`<h2>${title}</h2><label for="fn">שם התיקייה${req?'':' (ריק = ללא תיקייה)'}</label><input id="fn" value="${esc(cur)}"><div class="row" id="fch"></div><div class="row"><button class="btn main" id="ok">אישור</button><button class="btn" id="no">ביטול</button></div>`;
+  modal(true);if(!req)chips($('#fch'),$('#fn'));
+  $('#no').onclick=()=>modal(false);
+  $('#ok').onclick=()=>{const v=$('#fn').value.trim();if(req&&!v)return;modal(false);fn(v)}}
 async function home(){
   show('home');$('#xMsg').textContent='';await loadLib();
   const bs=(await tx('boards','readonly',s=>s.getAll()))||[];BS=bs;
   const box=$('#saved');box.innerHTML=bs.length?'':'<p class="hint">אין עדיין לוחות שמורים.</p>';
-  bs.sort((a,b)=>b.id-a.id).forEach(b=>{
-    const d=document.createElement('div');d.className='item';d.innerHTML=`<input type="checkbox" class="sel" data-id="${b.id}"><b>${esc(b.name)}</b><button class="btn main u">שימוש</button><button class="btn e">עריכה</button><button class="btn warn x">מחיקה</button>`;
+  bs.sort((a,b)=>b.id-a.id);
+  const item=b=>{const d=document.createElement('div');d.className='item';
+    d.innerHTML=`<input type="checkbox" class="sel" data-id="${b.id}"><b>${esc(b.name)}</b><div class="acts"><button class="btn main u">שימוש</button><button class="btn e">עריכה</button><button class="btn mv">תיקייה</button><button class="btn warn x">מחיקה</button></div>`;
     d.querySelector('.u').onclick=()=>startUse(JSON.parse(JSON.stringify(b)),false);
     d.querySelector('.e').onclick=()=>{B=JSON.parse(JSON.stringify(b));openEditor()};
+    d.querySelector('.mv').onclick=()=>folderModal('העברה לתיקייה',b.folder||'',async f=>{b.folder=f;await tx('boards','readwrite',s=>s.put(b));home()});
     twoStep(d.querySelector('.x'),'del'+b.id,'לאשר מחיקה',async()=>{await tx('boards','readwrite',s=>s.delete(b.id));home()});
-    box.appendChild(d)});
+    return d};
+  const fs=[...new Set(bs.map(b=>b.folder).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'he'));
+  fs.forEach(f=>{const mine=bs.filter(b=>b.folder===f),det=document.createElement('details');det.className='fold';det.open=openF.has(f);
+    det.innerHTML=`<summary><input type="checkbox" class="fsel"><b>📁 ${esc(f)}</b><span class="hint">(${mine.length})</span><button class="btn rn">שינוי שם</button></summary><div class="fb"></div>`;
+    det.ontoggle=()=>det.open?openF.add(f):openF.delete(f);
+    const fb=det.querySelector('.fb');mine.forEach(b=>fb.appendChild(item(b)));
+    det.querySelector('.fsel').onclick=e=>{e.stopPropagation();fb.querySelectorAll('.sel').forEach(c=>c.checked=e.target.checked)};
+    det.querySelector('.rn').onclick=ev=>{ev.preventDefault();ev.stopPropagation();
+      folderModal('שינוי שם התיקייה',f,async n=>{if(!n)return;for(const b of mine){b.folder=n;await tx('boards','readwrite',s=>s.put(b))}openF.add(n);home()},true)};
+    box.appendChild(det)});
+  bs.filter(b=>!b.folder).forEach(b=>box.appendChild(item(b)));
   const names=new Set(lib.map(x=>x.key));
   $('#libInfo').textContent=lib.length?`${lib.length} תמונות, ${names.size} מילים.`:'עדיין לא נטענו סמלים. בלי תמונות מהתיקייה, הסמלים יוצעו מ-ARASAAC (דורש אינטרנט).';
 }
@@ -260,10 +285,10 @@ function openSheet(i){
 $('#eBack').onclick=home;
 $('#eOnce').onclick=()=>startUse(JSON.parse(JSON.stringify(B)),true);
 $('#eSave').onclick=()=>{
-  $('#mc').innerHTML=`<h2>שמירת הלוח</h2><label for="nm">שם הלוח</label><input id="nm" value="${esc(B.name||'')}"><div class="row"><button class="btn main" id="ok">שמירה ושימוש</button><button class="btn" id="no">ביטול</button></div>`;
-  modal(true);
+  $('#mc').innerHTML=`<h2>שמירת הלוח</h2><label for="nm">שם הלוח</label><input id="nm" value="${esc(B.name||'')}"><label for="nf">תיקייה (לא חובה)</label><input id="nf" value="${esc(B.folder||'')}"><div class="row" id="nch"></div><div class="row"><button class="btn main" id="ok">שמירה ושימוש</button><button class="btn" id="no">ביטול</button></div>`;
+  modal(true);chips($('#nch'),$('#nf'));
   $('#no').onclick=()=>modal(false);
-  $('#ok').onclick=async()=>{const n=$('#nm').value.trim();if(!n){$('#nm').focus();return}
+  $('#ok').onclick=async()=>{const n=$('#nm').value.trim();B.folder=$('#nf').value.trim();if(!n){$('#nm').focus();return}
     if(!B.id||n!==B.name)B.id=Date.now();B.name=n;
     await tx('boards','readwrite',s=>s.put(JSON.parse(JSON.stringify(B))));modal(false);startUse(JSON.parse(JSON.stringify(B)),false)}};
 
@@ -294,7 +319,7 @@ const gear=$('#gear');
 gear.onpointerdown=()=>{hold=setTimeout(gate,1200)};
 ['pointerup','pointercancel','pointerleave'].forEach(ev=>gear['on'+ev]=()=>clearTimeout(hold));
 function gate(){
-  const a=rand(12,49),b=rand(12,49);
+  const u=rand(0,8),a=rand(1,9)*10+u,b=rand(1,9-u);
   $('#mc').innerHTML=`<h2>${a} + ${b} = ?</h2><input id="ga" type="text" inputmode="numeric" autocomplete="off"><p id="gm" class="hint"></p><div class="row"><button class="btn main" id="gok">אישור</button><button class="btn" id="gno">ביטול</button></div>`;
   modal(true);$('#ga').focus();
   $('#gno').onclick=()=>modal(false);
