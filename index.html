@@ -32,6 +32,16 @@ input,textarea{font:inherit;font-size:18px;padding:10px 12px;border:2px solid #b
 .fold summary{display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 0;list-style:none}.fold summary::-webkit-details-marker{display:none}
 .fold summary b{flex:1;min-width:0;overflow-wrap:anywhere;font-size:18px}.fold summary input{width:24px;height:24px;flex:none;padding:0}.fold summary .btn{padding:6px 10px;font-size:14px;flex:none}
 .btn:disabled{opacity:.4}
+.cell{position:relative}
+.rz{position:absolute;width:28px;height:28px;touch-action:none;z-index:3}
+.rz.bl{left:3cqmin;bottom:3cqmin;background:linear-gradient(45deg,rgba(0,0,0,.45) 50%,transparent 50%)}
+.rz.br{right:3cqmin;bottom:3cqmin;background:linear-gradient(315deg,rgba(0,0,0,.45) 50%,transparent 50%)}
+.rz.tl{left:3cqmin;top:3cqmin;background:linear-gradient(135deg,rgba(0,0,0,.45) 50%,transparent 50%)}
+.rz.tr{right:3cqmin;top:3cqmin;background:linear-gradient(225deg,rgba(0,0,0,.45) 50%,transparent 50%)}
+.cell.selc{outline:6px solid #2f6f8f;outline-offset:-6px}.cell.selc::before{content:"✓";position:absolute;top:4px;right:6px;z-index:2;width:28px;height:28px;border-radius:50%;background:#2f6f8f;color:#fff;font-size:18px;display:flex;align-items:center;justify-content:center}
+.selbar{background:#fff;border-top:1px solid #cfd8e0;padding:8px 10px;padding-bottom:max(8px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.selbar .sw i{width:28px;height:28px}
+select{font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid #b8c4cf;background:#fff;color:inherit}
 .cell.hl{outline:5px solid #e0662b;outline-offset:-5px}
 #smap{display:grid;gap:4px;margin:10px 0}#smap .pv{min-height:40px;border-radius:6px;border:1px solid rgba(0,0,0,.25);font-size:11px;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;padding:2px}#smap .pv.e{border-style:dashed;background:#f4f6f8}
 #smap .x{padding:4px 8px;font-size:14px;border-radius:8px}
@@ -96,10 +106,12 @@ input,textarea{font:inherit;font-size:18px;padding:10px 12px;border:2px solid #b
     <button class="btn" id="addC">+ תא</button>
     <button class="btn" id="eStr">מבנה</button>
     <button class="btn" id="eWords">מילים</button>
+    <button class="btn" id="eSel">בחירת תאים</button>
     <button class="btn" id="eSave">שמירה בשם</button>
     <button class="btn main" id="eOnce">שימוש חד-פעמי</button>
   </div>
   <div class="board" id="eb"></div>
+  <div class="selbar" id="selbar" hidden><b id="selcnt"></b><button class="btn" id="sall2">בחירת הכל</button><span class="sw" id="selsw"></span><button class="btn warn" id="sdelsel">🗑 מחיקה</button></div>
 </div>
 
 <div class="screen" id="use"><div class="board" id="ub"></div><button id="gear" aria-label="עריכה">✎</button></div>
@@ -159,10 +171,12 @@ const modal=on=>{$('#modal').hidden=!on};
 let confirmKey=null;
 function twoStep(btn,key,label,fn){btn.onclick=()=>{if(confirmKey===key){confirmKey=null;fn()}else{confirmKey=key;const o=btn.textContent;btn.textContent=label;setTimeout(()=>{if(confirmKey===key){confirmKey=null;btn.textContent=o}},3000)}}}
 
+const sortPref=()=>{try{return localStorage.getItem('mngSort')||'az'}catch(e){return'az'}};
+function sortLib(arr){return arr.slice().sort(sortPref()==='new'?((a,b)=>(b.t||0)-(a.t||0)||(b.id||0)-(a.id||0)):((a,b)=>(a.key||a.name).localeCompare(b.key||b.name,'he')))}
 function manage(){
-  const mine=lib.filter(x=>!x.remote).sort((a,b)=>(a.key?1:0)-(b.key?1:0));
-  $('#mc').innerHTML=`<h2>סמלים אישיים</h2><p class="hint">אפשר לתת לכל תמונה את המילה שלה. תמונה תופיע בחיפוש רק כשכותבים מילה דומה לשמה.</p><div id="ml"></div><div class="row"><button class="btn main" id="mdone">סיום</button></div>`;
-  modal(true);const box=$('#ml');
+  const mine=sortLib(lib.filter(x=>!x.remote));
+  $('#mc').innerHTML=`<h2>סמלים אישיים</h2><p class="hint">אפשר לתת לכל תמונה את המילה שלה. תמונה תופיע בחיפוש רק כשכותבים מילה דומה לשמה.</p><div class="row"><label>סדר: <select id="msort"><option value="az">א-ב</option><option value="new">לפי זמן שינוי (חדש למעלה)</option></select></label></div><div id="ml"></div><div class="row"><button class="btn main" id="mdone">סיום</button></div>`;
+  modal(true);const box=$('#ml');$('#msort').value=sortPref();$('#msort').onchange=e=>{try{localStorage.setItem('mngSort',e.target.value)}catch(_){}manage()};
   if(!mine.length)box.innerHTML='<p class="hint">אין סמלים אישיים.</p>';
   mine.forEach(x=>{const r=document.createElement('div');r.className='mrow';
     const im=new Image();im.loading='lazy';im.src=URL.createObjectURL(x.blob);im.className='th';
@@ -208,7 +222,7 @@ async function home(){
 async function importFiles(files){
   for(const f of files){if(!(f.type||'').startsWith('image/')&&!/\.(png|jpe?g|gif|webp|svg)$/i.test(f.name))continue;
     if(lib.some(x=>x.blob&&x.name===f.name&&x.blob.size===f.size))continue;
-    await tx('lib','readwrite',s=>s.add({name:f.name,key:generic(f.name)?'':fileKey(f.name),blob:f}));await loadLib()}
+    await tx('lib','readwrite',s=>s.add({name:f.name,key:generic(f.name)?'':fileKey(f.name),blob:f,t:f.lastModified||Date.now()}));await loadLib()}
   await home();if(lib.some(x=>!x.remote&&!x.key))manage()}
 $('#fDir').onchange=e=>importFiles([...e.target.files]);
 $('#fFiles').onchange=e=>importFiles([...e.target.files]);
@@ -255,34 +269,72 @@ $('#mk').onclick=async()=>{
 function fit(){const n=Math.max(1,B.slots.length);if(B.layout==='v'){B.rows=n;B.cols=1}else{B.rows=1;B.cols=n}}
 
 /* ---------- render ---------- */
+function layoutOf(b){const C=b.cols,R=b.rows,cov=new Array(b.slots.length).fill(false),eff={};
+  b.slots.forEach((c,i)=>{if(!c||cov[i])return;const r=Math.floor(i/C),q=i%C,rs=Math.max(1,Math.min(c.rs||1,R-r)),cs=Math.max(1,Math.min(c.cs||1,C-q));eff[i]=[rs,cs];
+    for(let y=r;y<r+rs;y++)for(let x=q;x<q+cs;x++){const j=y*C+x;if(j!==i&&j<cov.length)cov[j]=true}});
+  return{cov,eff}}
+let selMode=false;const SEL=new Set();
 function render(el,b,hl){
+  const edit=el.id==='eb',{cov,eff}=layoutOf(b);
   el.style.background=b.bg;el.style.gridTemplateColumns=`repeat(${b.cols},minmax(0,1fr))`;el.style.gridTemplateRows=`repeat(${b.rows},minmax(0,1fr))`;el.innerHTML='';
-  b.slots.forEach((c,i)=>{const d=document.createElement('div');d.className='cell'+(c?'':' empty')+(hl&&hl.has(i)?' hl':'');d.dataset.i=i;
-    if(c){d.style.background=c.color;if(c.img){const im=new Image();im.src=c.img;im.draggable=false;d.appendChild(im)}const s=document.createElement('span');s.textContent=c.label;d.appendChild(s)}
+  b.slots.forEach((c,i)=>{if(cov[i]||(!c&&!edit))return;
+    const r=Math.floor(i/b.cols),q=i%b.cols,sp=eff[i]||[1,1];
+    const d=document.createElement('div');d.className='cell'+(c?'':' empty')+(hl&&hl.has(i)?' hl':'')+(edit&&selMode&&SEL.has(i)?' selc':'');
+    d.dataset.i=i;d.style.gridArea=`${r+1} / ${q+1} / span ${sp[0]} / span ${sp[1]}`;
+    if(c){d.style.background=c.color;if(c.img){const im=new Image();im.src=c.img;im.draggable=false;d.appendChild(im)}
+      const t=document.createElement('span');t.textContent=c.label;d.appendChild(t);
+      if(edit&&!selMode)['tl','tr','bl','br'].forEach(k=>{const h=document.createElement('i');h.className='rz '+k;h.dataset.k=k;d.appendChild(h)})}
     el.appendChild(d)})}
 
 /* ---------- editor ---------- */
 let H=[];
 const updUndo=()=>{const u=$('#undo');if(u)u.disabled=!H.length};
 const snap=()=>{H.push(JSON.stringify(B));if(H.length>20)H.shift();updUndo()};
-function undo(){if(!H.length)return;B=JSON.parse(H.pop());draw();bgDots();updUndo()}
+function undo(){if(!H.length)return;SEL.clear();B=JSON.parse(H.pop());draw();bgDots();updUndo()}
 $('#undo').onclick=undo;
-function openEditor(){H=[];show('edit');draw();bgDots()}
+function openEditor(){H=[];selMode=false;SEL.clear();$('#eSel').textContent='בחירת תאים';$('#selbar').hidden=true;show('edit');draw();bgDots()}
 let HL=null;
-const draw=()=>{render($('#eb'),B,HL);updUndo()};
+const draw=()=>{render($('#eb'),B,HL);updUndo();updSel()};
 function bgDots(){const s=$('#bgs');s.innerHTML='';BGS.forEach(c=>{const i=document.createElement('i');i.style.background=c;i.className=B.bg===c?'on':'';i.onclick=()=>{snap();B.bg=c;draw();bgDots()};s.appendChild(i)})}
-let drag=null;
+let drag=null,rz=null;
+function moveRz(e){const R=eb.getBoundingClientRect(),st=getComputedStyle(eb);
+  const L=R.left+parseFloat(st.paddingLeft),Rt=R.right-parseFloat(st.paddingRight),T=R.top+parseFloat(st.paddingTop),Bt=R.bottom-parseFloat(st.paddingBottom);
+  const cl=(v,m)=>Math.max(0,Math.min(m-1,v));
+  const q=cl(Math.floor((Rt-e.clientX)/((Rt-L)/B.cols)),B.cols),y=cl(Math.floor((e.clientY-T)/((Bt-T)/B.rows)),B.rows);
+  const o=rz.o,k=rz.k,n={...o};
+  if(k[0]==='b')n.r1=Math.max(y,o.r0);else n.r0=Math.min(y,o.r1);
+  if(k[1]==='l')n.c1=Math.max(q,o.c0);else n.c0=Math.min(q,o.c1);
+  rz.n=n;rz.c.style.gridArea=`${n.r0+1} / ${n.c0+1} / ${n.r1+2} / ${n.c1+2}`;rz.c.style.zIndex=5}
+function endRz(){const r=rz,n=r.n,o=r.o;rz=null;
+  if(n&&(n.r0!==o.r0||n.c0!==o.c0||n.r1!==o.r1||n.c1!==o.c1)){
+    snap();const C=B.cols,i=r.i,j=n.r0*C+n.c0,cell=B.slots[i];
+    cell.rs=n.r1-n.r0+1;cell.cs=n.c1-n.c0+1;
+    if(j!==i){const x=B.slots[j];B.slots[j]=cell;B.slots[i]=x||null}
+    B.slots.forEach((y,k)=>{if(!y||y===cell||(y.rs||1)*(y.cs||1)===1)return;const a=Math.floor(k/C),b=k%C;
+      if(a>=n.r0&&a<=n.r1&&b>=n.c0&&b<=n.c1)return;
+      if(a+(y.rs||1)-1<n.r0||a>n.r1||b+(y.cs||1)-1<n.c0||b>n.c1)return;
+      if(n.r0>a)y.rs=n.r0-a;else if(n.c0>b)y.cs=n.c0-b})}
+  draw()}
+function setSel(on){selMode=on;SEL.clear();$('#eSel').textContent=on?'סיום בחירה':'בחירת תאים';$('#selbar').hidden=!on;draw()}
+function updSel(){$('#selcnt').textContent=SEL.size?`נבחרו ${SEL.size}`:'בחרי תאים';$('#sdelsel').disabled=!SEL.size}
+$('#eSel').onclick=()=>setSel(!selMode);
+PAL.forEach(p=>{const d=document.createElement('i');d.style.background=p;d.onclick=()=>{if(!SEL.size)return;snap();SEL.forEach(i=>{const c=B.slots[i];if(c){c.color=p;c.auto=false}});draw()};$('#selsw').appendChild(d)});
+$('#sall2').onclick=()=>{const{cov}=layoutOf(B);B.slots.forEach((c,i)=>{if(c&&!cov[i])SEL.add(i)});draw()};
+$('#sdelsel').onclick=()=>{if(!SEL.size)return;snap();
+  if(B.layout==='g')SEL.forEach(i=>B.slots[i]=null);else{B.slots=B.slots.filter((_,i)=>!SEL.has(i));fit()}
+  SEL.clear();draw()};
 const eb=$('#eb');
-eb.onpointerdown=e=>{const c=e.target.closest('.cell');if(!c)return;drag={i:+c.dataset.i,x:e.clientX,y:e.clientY,on:false,c}};
-eb.onpointermove=e=>{if(!drag)return;
-  if(!drag.on){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<12||!B.slots[drag.i])return;
+eb.onpointerdown=e=>{const c=e.target.closest('.cell');if(!c)return;if(e.target.classList.contains('rz')){{const i=+c.dataset.i,sp=layoutOf(B).eff[i]||[1,1],r0=Math.floor(i/B.cols),c0=i%B.cols;rz={i,c,k:e.target.dataset.k,o:{r0,c0,r1:r0+sp[0]-1,c1:c0+sp[1]-1}}}try{e.target.setPointerCapture(e.pointerId)}catch(_){}return}drag={i:+c.dataset.i,x:e.clientX,y:e.clientY,on:false,c}};
+eb.onpointermove=e=>{if(rz){moveRz(e);return}if(!drag)return;
+  if(!drag.on){if(selMode||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<12||!B.slots[drag.i])return;
     drag.on=true;const g=drag.g=drag.c.cloneNode(true);g.classList.add('ghost');g.style.width=drag.c.offsetWidth+'px';g.style.height=drag.c.offsetHeight+'px';document.body.appendChild(g);drag.c.classList.add('lift')}
   drag.g.style.left=e.clientX+'px';drag.g.style.top=e.clientY+'px'};
-eb.onpointerup=e=>{if(!drag)return;const d=drag;drag=null;
+eb.onpointerup=e=>{if(rz){endRz();return}if(!drag)return;const d=drag;drag=null;
   if(d.on){d.g.remove();d.c.classList.remove('lift');const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.cell');
     if(t&&eb.contains(t)){const j=+t.dataset.i;if(j!==d.i){snap();[B.slots[d.i],B.slots[j]]=[B.slots[j],B.slots[d.i]];draw()}}}
+  else if(selMode){if(B.slots[d.i]){SEL.has(d.i)?SEL.delete(d.i):SEL.add(d.i);draw()}}
   else openSheet(d.i)};
-eb.onpointercancel=()=>{if(drag){drag.g&&drag.g.remove();drag.c.classList.remove('lift');drag=null}};
+eb.onpointercancel=()=>{if(rz){rz=null;draw();return}if(drag){drag.g&&drag.g.remove();drag.c.classList.remove('lift');drag=null}};
 
 $('#addC').onclick=()=>{let i;snap();
   if(B.layout==='g'){i=B.slots.indexOf(null);if(i<0){B.slots.push(...Array(B.cols).fill(null));B.rows++;i=B.slots.length-B.cols}}
@@ -318,9 +370,7 @@ function openSheet(i,nosnap){
   $('#sdel').onclick=()=>{gone();close()};
   $('#sok').onclick=()=>{if(!c.label&&!c.img&&B.slots[i]===c)gone();close()};
   async function photo(f){if(!f)return;const data=await localData(f);if(!data)return;
-    const word=norm(c.label||sq.value),blob=await(await fetch(data)).blob();
-    await tx('lib','readwrite',s=>s.add({name:(word||'תמונה')+'.png',key:word,blob}));await loadLib();
-    c.img=data;c.cf=norm(c.label);draw();run()}
+    c.img=data;c.cf=norm(c.label);c.pend=true;draw()}
   $('#scam').onchange=e=>{photo(e.target.files[0]);e.target.value=''};
   $('#sgal').onchange=e=>{photo(e.target.files[0]);e.target.value=''};
   $('#sall').onclick=()=>browseAll(c,()=>openSheet(i,true));
@@ -329,7 +379,7 @@ function openSheet(i,nosnap){
 function browseAll(c,back){
   $('#mc').innerHTML=`<h2>כל הסמלים השמורים</h2><input id="bq" placeholder="סינון לפי שם"><div class="res" id="ball"></div><div class="row"><button class="btn" id="bback">חזרה</button></div>`;
   const fill=()=>{const q=norm($('#bq').value),r=$('#ball');r.innerHTML='';
-    lib.filter(x=>!q||x.key.includes(q)).slice(0,200).forEach(x=>{const w=document.createElement('div');w.className='bw';
+    sortLib(lib.filter(x=>!q||x.key.includes(q))).slice(0,200).forEach(x=>{const w=document.createElement('div');w.className='bw';
       const im=new Image();im.loading='lazy';im.src=x.url||URL.createObjectURL(x.blob);im.className='th';
       const t=document.createElement('div');t.className='hint';t.textContent=x.key||'(ללא שם)';w.append(im,t);
       w.onclick=async()=>{c.img=await localData(await getBlob(x));c.cf=norm(c.label);draw();back()};r.appendChild(w)})};
@@ -355,7 +405,7 @@ function structure(){
 function delRC(kind,idx){
   const ids=[];for(let r=0;r<B.rows;r++)for(let c=0;c<B.cols;c++)if(kind==='r'?r===idx:c===idx)ids.push(r*B.cols+c);
   const full=ids.filter(i=>B.slots[i]);
-  const go=()=>{snap();B.slots=B.slots.filter((_,i)=>!ids.includes(i));if(kind==='r')B.rows--;else B.cols--;B.layout='g';draw();structure()};
+  const go=()=>{snap();B.slots.forEach((c,i)=>{if(!c||ids.includes(i))return;const r=Math.floor(i/B.cols),q=i%B.cols;if(kind==='r'&&idx>r&&idx<r+(c.rs||1))c.rs--;if(kind==='c'&&idx>q&&idx<q+(c.cs||1))c.cs--});B.slots=B.slots.filter((_,i)=>!ids.includes(i));if(kind==='r')B.rows--;else B.cols--;B.layout='g';draw();structure()};
   if(!full.length)return go();
   $('#sconf').innerHTML=`<p><b>ב${kind==='r'?'שורה':'עמודה'} הזו יש ${full.length===1?'תא אחד':full.length+' תאים'} עם תוכן.</b> מה לעשות?</p><div class="row"><button class="btn warn" id="cy">למחוק בכל זאת</button><button class="btn" id="cm">להזיז את התאים קודם</button><button class="btn" id="cn">ביטול</button></div>`;
   $('#cy').onclick=go;$('#cn').onclick=()=>{$('#sconf').innerHTML=''};
@@ -400,7 +450,12 @@ async function getDefaults(){return(await tx('meta','readonly',s=>s.get('default
 async function saveDefaults(b){const d=await getDefaults();let ch=false;
   b.slots.forEach(c=>{if(c&&c.img&&c.label&&c.cf!==undefined&&(c.cf===''||c.cf===norm(c.label))){d[norm(c.label)]=c.img;ch=true}});
   if(ch)await tx('meta','readwrite',s=>s.put(d,'defaults'))}
+async function savePhotos(b){let ch=false;
+  for(const c of b.slots){if(c&&c.pend&&c.img){const k=norm(c.label);c.pend=false;ch=true;
+    if(k){const blob=await(await fetch(c.img)).blob();await tx('lib','readwrite',s=>s.add({name:k+'.png',key:k,blob,t:Date.now()}))}}}
+  if(ch)await loadLib();return ch}
 async function startUse(b,temp){
+  if(await savePhotos(b)&&b.id&&!temp)await tx('boards','readwrite',s=>s.put(JSON.parse(JSON.stringify(b))));
   A={b,temp};await saveDefaults(b);await tx('meta','readwrite',s=>s.put({b,temp},'active'));
   inUse=true;render($('#ub'),b);show('use');modal(false);
   history.pushState({u:1},'');lockWake();
