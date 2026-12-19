@@ -32,6 +32,9 @@ input,textarea{font:inherit;font-size:18px;padding:10px 12px;border:2px solid #b
 .fold summary{display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 0;list-style:none}.fold summary::-webkit-details-marker{display:none}
 .fold summary b{flex:1;min-width:0;overflow-wrap:anywhere;font-size:18px}.fold summary input{width:24px;height:24px;flex:none;padding:0}.fold summary .btn{padding:6px 10px;font-size:14px;flex:none}
 .btn:disabled{opacity:.4}
+.cell.hl{outline:5px solid #e0662b;outline-offset:-5px}
+#smap{display:grid;gap:4px;margin:10px 0}#smap .pv{min-height:40px;border-radius:6px;border:1px solid rgba(0,0,0,.25);font-size:11px;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;padding:2px}#smap .pv.e{border-style:dashed;background:#f4f6f8}
+#smap .x{padding:4px 8px;font-size:14px;border-radius:8px}
 .bw{text-align:center;cursor:pointer}.bw .hint{margin:2px 0;overflow-wrap:anywhere}
 .mrow{display:flex;gap:8px;align-items:center;margin:6px 0}.mrow .th{width:64px;flex:none}.mrow input{flex:1;min-width:0}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top));background:#fff;border-bottom:1px solid #cfd8e0}
@@ -91,6 +94,8 @@ input,textarea{font:inherit;font-size:18px;padding:10px 12px;border:2px solid #b
     <button class="btn" id="undo" disabled>↶ ביטול</button>
     <span id="bgs" title="צבע רקע"></span>
     <button class="btn" id="addC">+ תא</button>
+    <button class="btn" id="eStr">מבנה</button>
+    <button class="btn" id="eWords">מילים</button>
     <button class="btn" id="eSave">שמירה בשם</button>
     <button class="btn main" id="eOnce">שימוש חד-פעמי</button>
   </div>
@@ -232,14 +237,15 @@ document.querySelectorAll('#lay button').forEach(b=>b.onclick=()=>{L=b.dataset.v
 const wordList=()=>$('#words').value.split(/[\n,،]+/).map(s=>s.trim()).filter(Boolean);
 $('#words').oninput=()=>{if(szTouched)return;const n=wordList().length||1,c=Math.min(4,Math.ceil(Math.sqrt(n)));$('#gc').value=c;$('#gr').value=Math.ceil(n/c)};
 $('#gr').oninput=$('#gc').oninput=()=>szTouched=true;
+async function makeCell(w,dfl){let img=null;const loc=localFor(w);
+  if(dfl[norm(w)])img=dfl[norm(w)];
+  else if(loc.length)img=await localData(await getBlob(loc[0]));
+  else{const ids=await arasaac(w);if(ids.length)img=await toData(aUrl(ids[0]))}
+  return{label:w,key:norm(w),color:COL[kind(w)],auto:true,img}}
 $('#mk').onclick=async()=>{
   const words=wordList();if(!words.length){$('#words').focus();return}
   $('#busy').hidden=false;const dfl=await getDefaults();
-  const cells=await Promise.all(words.map(async w=>{let img=null;const loc=localFor(w);
-    if(dfl[norm(w)])img=dfl[norm(w)];
-    else if(loc.length)img=await localData(await getBlob(loc[0]));
-    else{const ids=await arasaac(w);if(ids.length)img=await toData(aUrl(ids[0]))}
-    return{label:w,key:norm(w),color:COL[kind(w)],auto:true,img}}));
+  const cells=await Promise.all(words.map(w=>makeCell(w,dfl)));
   $('#busy').hidden=true;
   B={layout:L,bg:'#FFFFFF',name:'',slots:cells};
   if(L==='g'){const c=Math.max(1,Math.min(8,+$('#gc').value||3));let r=Math.max(1,Math.min(8,+$('#gr').value||2));r=Math.max(r,Math.ceil(cells.length/c));B.cols=c;B.rows=r;while(B.slots.length<r*c)B.slots.push(null)}
@@ -249,9 +255,9 @@ $('#mk').onclick=async()=>{
 function fit(){const n=Math.max(1,B.slots.length);if(B.layout==='v'){B.rows=n;B.cols=1}else{B.rows=1;B.cols=n}}
 
 /* ---------- render ---------- */
-function render(el,b){
+function render(el,b,hl){
   el.style.background=b.bg;el.style.gridTemplateColumns=`repeat(${b.cols},minmax(0,1fr))`;el.style.gridTemplateRows=`repeat(${b.rows},minmax(0,1fr))`;el.innerHTML='';
-  b.slots.forEach((c,i)=>{const d=document.createElement('div');d.className='cell'+(c?'':' empty');d.dataset.i=i;
+  b.slots.forEach((c,i)=>{const d=document.createElement('div');d.className='cell'+(c?'':' empty')+(hl&&hl.has(i)?' hl':'');d.dataset.i=i;
     if(c){d.style.background=c.color;if(c.img){const im=new Image();im.src=c.img;im.draggable=false;d.appendChild(im)}const s=document.createElement('span');s.textContent=c.label;d.appendChild(s)}
     el.appendChild(d)})}
 
@@ -262,7 +268,8 @@ const snap=()=>{H.push(JSON.stringify(B));if(H.length>20)H.shift();updUndo()};
 function undo(){if(!H.length)return;B=JSON.parse(H.pop());draw();bgDots();updUndo()}
 $('#undo').onclick=undo;
 function openEditor(){H=[];show('edit');draw();bgDots()}
-const draw=()=>{render($('#eb'),B);updUndo()};
+let HL=null;
+const draw=()=>{render($('#eb'),B,HL);updUndo()};
 function bgDots(){const s=$('#bgs');s.innerHTML='';BGS.forEach(c=>{const i=document.createElement('i');i.style.background=c;i.className=B.bg===c?'on':'';i.onclick=()=>{snap();B.bg=c;draw();bgDots()};s.appendChild(i)})}
 let drag=null;
 const eb=$('#eb');
@@ -328,6 +335,51 @@ function browseAll(c,back){
       w.onclick=async()=>{c.img=await localData(await getBlob(x));c.cf=norm(c.label);draw();back()};r.appendChild(w)})};
   $('#bq').oninput=fill;fill();$('#bback').onclick=back}
 
+const MAXD=10;
+function structure(){
+  const R=B.rows,C=B.cols;
+  $('#mc').innerHTML=`<h2>מבנה הלוח</h2><p class="hint">${R} שורות × ${C} עמודות. לחיצה על ✕ מוחקת את השורה או העמודה.</p>
+  <div class="row"><button class="btn" id="addR">+ שורה</button><button class="btn" id="addCo">+ עמודה</button></div>
+  <div id="smap"></div><div id="sconf"></div><div class="row"><button class="btn main" id="sdone">סיום</button></div>`;
+  modal(true);
+  $('#addR').disabled=R>=MAXD;$('#addCo').disabled=C>=MAXD;
+  $('#addR').onclick=()=>{snap();B.slots.push(...Array(C).fill(null));B.rows++;B.layout='g';draw();structure()};
+  $('#addCo').onclick=()=>{snap();const n=[];for(let r=0;r<R;r++){n.push(...B.slots.slice(r*C,(r+1)*C),null)}B.slots=n;B.cols++;B.layout='g';draw();structure()};
+  const m=$('#smap');m.style.gridTemplateColumns=`auto repeat(${C},minmax(0,1fr))`;
+  m.appendChild(document.createElement('span'));
+  for(let c=0;c<C;c++){const b=document.createElement('button');b.className='btn warn x';b.textContent='✕';b.disabled=C<2;b.onclick=()=>delRC('c',c);m.appendChild(b)}
+  for(let r=0;r<R;r++){const b=document.createElement('button');b.className='btn warn x';b.textContent='✕';b.disabled=R<2;b.onclick=()=>delRC('r',r);m.appendChild(b);
+    for(let c=0;c<C;c++){const x=B.slots[r*C+c],d=document.createElement('div');d.className='pv'+(x?'':' e');if(x){d.style.background=x.color;d.textContent=x.label}m.appendChild(d)}}
+  $('#sdone').onclick=()=>modal(false);
+}
+function delRC(kind,idx){
+  const ids=[];for(let r=0;r<B.rows;r++)for(let c=0;c<B.cols;c++)if(kind==='r'?r===idx:c===idx)ids.push(r*B.cols+c);
+  const full=ids.filter(i=>B.slots[i]);
+  const go=()=>{snap();B.slots=B.slots.filter((_,i)=>!ids.includes(i));if(kind==='r')B.rows--;else B.cols--;B.layout='g';draw();structure()};
+  if(!full.length)return go();
+  $('#sconf').innerHTML=`<p><b>ב${kind==='r'?'שורה':'עמודה'} הזו יש ${full.length===1?'תא אחד':full.length+' תאים'} עם תוכן.</b> מה לעשות?</p><div class="row"><button class="btn warn" id="cy">למחוק בכל זאת</button><button class="btn" id="cm">להזיז את התאים קודם</button><button class="btn" id="cn">ביטול</button></div>`;
+  $('#cy').onclick=go;$('#cn').onclick=()=>{$('#sconf').innerHTML=''};
+  $('#cm').onclick=()=>{HL=new Set(full);modal(false);draw();setTimeout(()=>{HL=null;draw()},10000)};
+}
+$('#eStr').onclick=structure;
+function editWords(){
+  const labels=B.slots.filter(Boolean).map(c=>c.label);
+  $('#mc').innerHTML=`<h2>עריכת מילים</h2><p class="hint">כל שורה היא תא. תאים שלא שונו שומרים על הסמל והצבע שלהם. תאים חדשים או ששונו מקבלים סמל חדש.</p><textarea id="wt" rows="8">${esc(labels.join('\n'))}</textarea><div class="row"><button class="btn main" id="wok">עדכון</button><button class="btn" id="wno">ביטול</button></div>`;
+  modal(true);$('#wno').onclick=()=>modal(false);
+  $('#wok').onclick=async()=>{
+    const words=$('#wt').value.split(/[\n,،]+/).map(x=>x.trim()).filter(Boolean);if(!words.length)return;
+    modal(false);$('#busy').hidden=false;snap();
+    const dfl=await getDefaults(),pool=B.slots.filter(Boolean);
+    const cells=await Promise.all(words.map(w=>{const i=pool.findIndex(c=>norm(c.label)===norm(w));return i>=0?pool.splice(i,1)[0]:makeCell(w,dfl)}));
+    if(B.layout==='g'){
+      const occ=[],emp=[];B.slots.forEach((c,i)=>(c?occ:emp).push(i));
+      const t=occ.concat(emp),n=new Array(B.slots.length).fill(null);let rest=[];
+      cells.forEach((c,k)=>k<t.length?n[t[k]]=c:rest.push(c));
+      while(rest.length){const row=new Array(B.cols).fill(null);for(let j=0;j<B.cols&&rest.length;j++)row[j]=rest.shift();n.push(...row);B.rows++}
+      B.slots=n}
+    else{B.slots=cells;fit()}
+    $('#busy').hidden=true;draw()}}
+$('#eWords').onclick=editWords;
 $('#eBack').onclick=home;
 $('#eOnce').onclick=()=>startUse(JSON.parse(JSON.stringify(B)),true);
 $('#eSave').onclick=()=>{
