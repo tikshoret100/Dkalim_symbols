@@ -33,11 +33,13 @@ input,textarea{font:inherit;font-size:18px;padding:10px 12px;border:2px solid #b
 .fold summary b{flex:1;min-width:0;overflow-wrap:anywhere;font-size:18px}.fold summary input{width:24px;height:24px;flex:none;padding:0}.fold summary .btn{padding:6px 10px;font-size:14px;flex:none}
 .btn:disabled{opacity:.4}
 .cell{position:relative}
-.rz{position:absolute;width:28px;height:28px;touch-action:none;z-index:3}
-.rz.bl{left:3cqmin;bottom:3cqmin;background:linear-gradient(45deg,rgba(0,0,0,.45) 50%,transparent 50%)}
-.rz.br{right:3cqmin;bottom:3cqmin;background:linear-gradient(315deg,rgba(0,0,0,.45) 50%,transparent 50%)}
-.rz.tl{left:3cqmin;top:3cqmin;background:linear-gradient(135deg,rgba(0,0,0,.45) 50%,transparent 50%)}
-.rz.tr{right:3cqmin;top:3cqmin;background:linear-gradient(225deg,rgba(0,0,0,.45) 50%,transparent 50%)}
+.rz{--c:rgba(0,0,0,.45);position:absolute;width:34px;height:34px;touch-action:none;z-index:3}
+.rz.bl{left:3cqmin;bottom:3cqmin;background:linear-gradient(45deg,var(--c) 50%,transparent 50%)}
+.rz.br{right:3cqmin;bottom:3cqmin;background:linear-gradient(315deg,var(--c) 50%,transparent 50%)}
+.rz.tl{left:3cqmin;top:3cqmin;background:linear-gradient(135deg,var(--c) 50%,transparent 50%)}
+.rz.tr{right:3cqmin;top:3cqmin;background:linear-gradient(225deg,var(--c) 50%,transparent 50%)}
+.rz.on{--c:#e0662b}
+.cell.rzing{outline:4px solid #e0662b;outline-offset:-4px}
 .cell.selc{outline:6px solid #2f6f8f;outline-offset:-6px}.cell.selc::before{content:"✓";position:absolute;top:4px;right:6px;z-index:2;width:28px;height:28px;border-radius:50%;background:#2f6f8f;color:#fff;font-size:18px;display:flex;align-items:center;justify-content:center}
 .selbar{background:#fff;border-top:1px solid #cfd8e0;padding:8px 10px;padding-bottom:max(8px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .selbar .sw i{width:28px;height:28px}
@@ -324,7 +326,7 @@ $('#sdelsel').onclick=()=>{if(!SEL.size)return;snap();
   if(B.layout==='g')SEL.forEach(i=>B.slots[i]=null);else{B.slots=B.slots.filter((_,i)=>!SEL.has(i));fit()}
   SEL.clear();draw()};
 const eb=$('#eb');
-eb.onpointerdown=e=>{const c=e.target.closest('.cell');if(!c)return;if(e.target.classList.contains('rz')){{const i=+c.dataset.i,sp=layoutOf(B).eff[i]||[1,1],r0=Math.floor(i/B.cols),c0=i%B.cols;rz={i,c,k:e.target.dataset.k,o:{r0,c0,r1:r0+sp[0]-1,c1:c0+sp[1]-1}}}try{e.target.setPointerCapture(e.pointerId)}catch(_){}return}drag={i:+c.dataset.i,x:e.clientX,y:e.clientY,on:false,c}};
+eb.onpointerdown=e=>{const c=e.target.closest('.cell');if(!c)return;if(e.target.classList.contains('rz')){{const i=+c.dataset.i,sp=layoutOf(B).eff[i]||[1,1],r0=Math.floor(i/B.cols),c0=i%B.cols;rz={i,c,k:e.target.dataset.k,o:{r0,c0,r1:r0+sp[0]-1,c1:c0+sp[1]-1}}}try{e.target.setPointerCapture(e.pointerId)}catch(_){}e.target.classList.add('on');c.classList.add('rzing');try{navigator.vibrate&&navigator.vibrate(20)}catch(_){}return}drag={i:+c.dataset.i,x:e.clientX,y:e.clientY,on:false,c}};
 eb.onpointermove=e=>{if(rz){moveRz(e);return}if(!drag)return;
   if(!drag.on){if(selMode||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<12||!B.slots[drag.i])return;
     drag.on=true;const g=drag.g=drag.c.cloneNode(true);g.classList.add('ghost');g.style.width=drag.c.offsetWidth+'px';g.style.height=drag.c.offsetHeight+'px';document.body.appendChild(g);drag.c.classList.add('lift')}
