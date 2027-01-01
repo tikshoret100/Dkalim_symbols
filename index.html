@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#2f6f8f">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
 <title>הכנת לוחות תקשורת מהירים</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -909,6 +910,7 @@ function exitQuestion(){
 }
 
 /* ---------- init ---------- */
+(()=>{const t=new Image();t.onload=()=>{document.querySelector('link[rel=apple-touch-icon]').href='icon-school-192.png';document.querySelector('link[rel=icon]').href='icon-school-192.png';document.querySelector('link[rel=manifest]').href='manifest-school.json'};t.src='icon-school-192.png'})();
 if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
 (async()=>{
   await loadLib();
